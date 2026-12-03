@@ -1,98 +1,105 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Modal,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Ionicons} from "@expo/vector-icons";
+import {
+  addItem,
+  deleteItem,
+  ItemStatus,
+  LostFoundItem,
+  subscribeToItems,
+  toggleItemStatus,
+  updateItem,
+} from "../services/itemService";
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+type FilterOption = "all" | ItemStatus;
+
+export default function HomeeScreen() {
+  const [items, setItems] = useState<LostFoundItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [filter, setFilter] = useState<FilterOption>("all");
+
+  const [modalVisible, setModalVisible] = useState<boolean>(false);
+  const [editingID, setEditingID] = useState<string | null>(null);
+  const [title, setTitle] = useState<string>("");
+  const [location, setLocation] = useState<string>("");
+  const [contact, setContact] = useState<string>("");
+  const [status, setStatus] = useState<ItemStatus>("lost");
+  const [submitting, setSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToItems(
+      (data) => {
+        setItems(data);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Firestore Listner Error:", error);
+        Alert.alert("Connection Error", "Could not sync with Firebase.");
+        setLoading(false);
+      }
     );
+
+    return () => unsubscribe();
+  }, []);
+
+  const filteredItems = useMemo(() => {
+    if (filter === "all") return items;
+    return items.filter((item) => item.status === filter);
+  }, [items, filter]);
+
+  const lostCount = items.filter((i) => i.status === "lost").length;
+  const foundCount = items.filter((i) => i.status === "found").length;
+
+  const openCreateModal = () => {
+    setEditingID(null);
+    setTitle("");
+    setLocation("");
+    setContact("");
+    setStatus("lost");
+    setModalVisible(true);
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+  const openEditModal = (item: LostFoundItem) => {
+    setEditingID(item.id);
+    setTitle(item.title);
+    setLocation(item.location);
+    setContact(item.contact);
+    setStatus(item.status);
+    setModalVisible(true);
+  }
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+  const handleSave = async () => {
+    if (!title.trim() || !location.trim() || !contact.trim()) {
+      Alert.alert("Missing Fields", "Please fill in all fields before saving.");
+      return;
+    }
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});
+    try {
+      if (editingID) {
+        await updateItem(editingID, { title, location, contact, status });
+      } else {
+        await addItem({ title, location, contact, status });
+      }
+      setModalVisible(false);
+    } catch (error) {
+      console.error("Save Error:", error);
+      Alert.alert("Error", "Could not save the item.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
