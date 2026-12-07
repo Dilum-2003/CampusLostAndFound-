@@ -14,7 +14,7 @@ import {
 
 import { db } from "../config/firebaseConfig";
 
-export type ItemStatus = "lost" | "found";
+export type ItemStatus = "Lost" | "Found";
 
 export interface ItemInput {
     title: string;
@@ -41,7 +41,7 @@ export const addItem = async ({
         title: title.trim(),
         location: location.trim(),
         contact: contact.trim(),
-        status: status||"lost",
+        status: status||"Lost",
         createdAt: serverTimestamp(),
     });
     return docRef.id;
@@ -85,7 +85,7 @@ export const toggleItemStatus = async (
     currentStatus: ItemStatus
     ): Promise<void> => {
         const itemDocRef = doc(db, COLLECTION_NAME, id);
-        const nextStatus: ItemStatus = currentStatus === "lost" ? "found" : "lost";
+        const nextStatus: ItemStatus = currentStatus === "Lost" ? "Found" : "Lost";
         await updateDoc(itemDocRef, {
             status: nextStatus,
         });
