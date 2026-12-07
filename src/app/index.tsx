@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   Modal,
+  Platform,
   StatusBar,
   StyleSheet,
   Text,
@@ -14,8 +14,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-import { Ionicons} from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import {
   addItem,
   deleteItem,
@@ -26,19 +25,19 @@ import {
   updateItem,
 } from "../services/itemService";
 
-type FilterOption = "all" | ItemStatus;
+type FilterOption = "All" | ItemStatus;
 
-export default function HomeeScreen() {
+export default function HomeScreen() {
   const [items, setItems] = useState<LostFoundItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [filter, setFilter] = useState<FilterOption>("all");
+  const [filter, setFilter] = useState<FilterOption>("All");
 
   const [modalVisible, setModalVisible] = useState<boolean>(false);
-  const [editingID, setEditingID] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState<string>("");
   const [location, setLocation] = useState<string>("");
   const [contact, setContact] = useState<string>("");
-  const [status, setStatus] = useState<ItemStatus>("lost");
+  const [status, setStatus] = useState<ItemStatus>("Lost");
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
@@ -48,7 +47,7 @@ export default function HomeeScreen() {
         setLoading(false);
       },
       (error) => {
-        console.error("Firestore Listner Error:", error);
+        console.error("Firestore Listener Error:", error);
         Alert.alert("Connection Error", "Could not sync with Firebase.");
         setLoading(false);
       }
@@ -58,30 +57,30 @@ export default function HomeeScreen() {
   }, []);
 
   const filteredItems = useMemo(() => {
-    if (filter === "all") return items;
+    if (filter === "All") return items;
     return items.filter((item) => item.status === filter);
   }, [items, filter]);
 
-  const lostCount = items.filter((i) => i.status === "lost").length;
-  const foundCount = items.filter((i) => i.status === "found").length;
+  const lostCount = items.filter((i) => i.status === "Lost").length;
+  const foundCount = items.filter((i) => i.status === "Found").length;
 
   const openCreateModal = () => {
-    setEditingID(null);
+    setEditingId(null);
     setTitle("");
     setLocation("");
     setContact("");
-    setStatus("lost");
+    setStatus("Lost");
     setModalVisible(true);
-  }
+  };
 
   const openEditModal = (item: LostFoundItem) => {
-    setEditingID(item.id);
+    setEditingId(item.id);
     setTitle(item.title);
     setLocation(item.location);
     setContact(item.contact);
     setStatus(item.status);
     setModalVisible(true);
-  }
+  };
 
   const handleSave = async () => {
     if (!title.trim() || !location.trim() || !contact.trim()) {
@@ -90,16 +89,614 @@ export default function HomeeScreen() {
     }
 
     try {
-      if (editingID) {
-        await updateItem(editingID, { title, location, contact, status });
+      setSubmitting(true);
+      if (editingId) {
+        await updateItem(editingId, { title, location, contact, status });
       } else {
         await addItem({ title, location, contact, status });
       }
       setModalVisible(false);
     } catch (error) {
       console.error("Save Error:", error);
-      Alert.alert("Error", "Could not save the item.");
+      Alert.alert("Error", "Failed to save item to Firebase.");
     } finally {
       setSubmitting(false);
     }
-  }
+  };
+
+  const handleToggleStatus = async (item: LostFoundItem) => {
+    try {
+      await toggleItemStatus(item.id, item.status);
+    } catch (error) {
+      console.error("Toggle Error:", error);
+      Alert.alert("Error", "Could not update status.");
+    }
+  };
+
+  const handleDelete = (item: LostFoundItem) => {
+    Alert.alert(
+      "Delete Notice",
+      `Are you sure you want to delete "${item.title}"?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteItem(item.id);
+            } catch (error) {
+              console.error("Delete Error:", error);
+              Alert.alert("Error", "Could not delete item.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const renderItem = ({ item }: { item: LostFoundItem }) => {
+    const isLost = item.status === "Lost";
+
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <View
+            style={[
+              styles.badge,
+              isLost ? styles.lostBadge : styles.foundBadge,
+            ]}
+          >
+            <Text
+              style={[
+                styles.badgeText,
+                isLost ? styles.lostBadgeText : styles.foundBadgeText,
+              ]}
+            >
+              {item.status}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.detailRow}>
+          <Ionicons name="location-outline" size={16} color="#64748B" />
+          <Text style={styles.detailText}>{item.location}</Text>
+        </View>
+
+        <View style={styles.detailRow}>
+          <Ionicons name="call-outline" size={16} color="#64748B" />
+          <Text style={styles.detailText}>{item.contact}</Text>
+        </View>
+
+        <View style={styles.cardActions}>
+          <TouchableOpacity
+            style={styles.toggleBtn}
+            onPress={() => handleToggleStatus(item)}
+          >
+            <Ionicons
+              name={isLost ? "checkmark-circle-outline" : "help-circle-outline"}
+              size={18}
+              color="#2563EB"
+            />
+            <Text style={styles.toggleBtnText}>
+              {isLost ? "Mark as Found" : "Mark as Lost"}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.iconActions}>
+            <TouchableOpacity
+              style={styles.editBtn}
+              onPress={() => openEditModal(item)}
+            >
+              <Ionicons name="create-outline" size={18} color="#334155" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.deleteBtn}
+              onPress={() => handleDelete(item)}
+            >
+              <Ionicons name="trash-outline" size={18} color="#DC2626" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+
+      <View style={styles.topSection}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.headerTitle}>Campus Lost & Found</Text>
+            <Text style={styles.headerSubtitle}>
+              Live Cloud Sync via Firebase
+            </Text>
+          </View>
+          <TouchableOpacity style={styles.postBtn} onPress={openCreateModal}>
+            <Ionicons name="add" size={20} color="#FFFFFF" />
+            <Text style={styles.postBtnText}>Post</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.statsContainer}>
+          <View style={[styles.statCard, styles.lostStatCard]}>
+            <Text style={[styles.statCount, styles.lostStatCount]}>
+              {lostCount}
+            </Text>
+            <Text style={styles.statLabel}>Lost Items</Text>
+          </View>
+          <View style={[styles.statCard, styles.foundStatCard]}>
+            <Text style={[styles.statCount, styles.foundStatCount]}>
+              {foundCount}
+            </Text>
+            <Text style={styles.statLabel}>Found Items</Text>
+          </View>
+        </View>
+
+        <View style={styles.filterContainer}>
+          {(["All", "Lost", "Found"] as FilterOption[]).map((tab) => {
+            const active = filter === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+                onPress={() => setFilter(tab)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {tab}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color="#2563EB" />
+        </View>
+      ) : (
+        <FlatList
+          data={filteredItems}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={[
+            styles.listContent,
+            filteredItems.length === 0 && styles.emptyListContent,
+          ]}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Ionicons name="cloud-done-outline" size={56} color="#CBD5E1" />
+              <Text style={styles.emptyTitle}>No items posted yet</Text>
+              <Text style={styles.emptySubtitle}>
+                Tap "+ Post" to add the first notice to Firebase.
+              </Text>
+            </View>
+          }
+        />
+      )}
+
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingId ? "Edit Notice" : "Post New Notice"}
+              </Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Ionicons name="close" size={24} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.inputLabel}>Status</Text>
+            <View style={styles.statusSelector}>
+              <TouchableOpacity
+                style={[
+                  styles.statusOption,
+                  status === "Lost" && styles.statusLostActive,
+                ]}
+                onPress={() => setStatus("Lost")}
+              >
+                <Text
+                  style={[
+                    styles.statusOptionText,
+                    status === "Lost" && styles.statusOptionTextActive,
+                  ]}
+                >
+                  Lost
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.statusOption,
+                  status === "Found" && styles.statusFoundActive,
+                ]}
+                onPress={() => setStatus("Found")}
+              >
+                <Text
+                  style={[
+                    styles.statusOptionText,
+                    status === "Found" && styles.statusOptionTextActive,
+                  ]}
+                >
+                  Found
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.inputLabel}>Item Name</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., Blue Casio Calculator"
+              placeholderTextColor="#94A3B8"
+              value={title}
+              onChangeText={setTitle}
+            />
+
+            <Text style={styles.inputLabel}>Location</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., Main Library 2nd Floor"
+              placeholderTextColor="#94A3B8"
+              value={location}
+              onChangeText={setLocation}
+            />
+
+            <Text style={styles.inputLabel}>Contact Number</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., 0771234567"
+              placeholderTextColor="#94A3B8"
+              keyboardType="phone-pad"
+              value={contact}
+              onChangeText={setContact}
+            />
+
+            <TouchableOpacity
+              style={[styles.saveBtn, submitting && styles.saveBtnDisabled]}
+              onPress={handleSave}
+              disabled={submitting}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveBtnText}>
+                  {editingId ? "Update Notice" : "Publish to Cloud"}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#F8FAFC",
+  },
+  topSection: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: "#F8FAFC",
+  },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  postBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 4,
+  },
+  postBtnText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  statsContainer: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 16,
+  },
+  statCard: {
+    flex: 1,
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lostStatCard: {
+    backgroundColor: "#FEF2F2",
+  },
+  foundStatCard: {
+    backgroundColor: "#F0FDF4",
+  },
+  statCount: {
+    fontSize: 24,
+    fontWeight: "700",
+  },
+  lostStatCount: {
+    color: "#DC2626",
+  },
+  foundStatCount: {
+    color: "#16A34A",
+  },
+  statLabel: {
+    fontSize: 13,
+    color: "#475569",
+    marginTop: 4,
+    fontWeight: "500",
+  },
+  filterContainer: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 4,
+  },
+  filterChip: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: "#E2E8F0",
+  },
+  filterChipActive: {
+    backgroundColor: "#0F172A",
+  },
+  filterChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  filterChipTextActive: {
+    color: "#FFFFFF",
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: "#334155",
+    marginTop: 12,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: "#94A3B8",
+    marginTop: 6,
+    textAlign: "center",
+  },
+  card: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 10,
+    gap: 8,
+  },
+  cardTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  lostBadge: {
+    backgroundColor: "#FEE2E2",
+  },
+  foundBadge: {
+    backgroundColor: "#DCFCE7",
+  },
+  badgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  lostBadgeText: {
+    color: "#DC2626",
+  },
+  foundBadgeText: {
+    color: "#16A34A",
+  },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+  },
+  detailText: {
+    fontSize: 14,
+    color: "#475569",
+  },
+  cardActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F1F5F9",
+  },
+  toggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 6,
+  },
+  toggleBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#2563EB",
+  },
+  iconActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  editBtn: {
+    backgroundColor: "#F1F5F9",
+    padding: 8,
+    borderRadius: 8,
+  },
+  deleteBtn: {
+    backgroundColor: "#FEF2F2",
+    padding: 8,
+    borderRadius: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(15, 23, 42, 0.5)",
+  },
+  modalContent: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: Platform.OS === "ios" ? 36 : 24,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 18,
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+    marginBottom: 6,
+    marginTop: 10,
+  },
+  statusSelector: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 4,
+  },
+  statusOption: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  statusLostActive: {
+    backgroundColor: "#DC2626",
+    borderColor: "#DC2626",
+  },
+  statusFoundActive: {
+    backgroundColor: "#16A34A",
+    borderColor: "#16A34A",
+  },
+  statusOptionText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  statusOptionTextActive: {
+    color: "#FFFFFF",
+  },
+  input: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: "#0F172A",
+  },
+  saveBtn: {
+    backgroundColor: "#2563EB",
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 22,
+  },
+  saveBtnDisabled: {
+    opacity: 0.7,
+  },
+  saveBtnText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+});
